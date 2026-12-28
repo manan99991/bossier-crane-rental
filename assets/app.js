@@ -142,3 +142,15 @@
     els.forEach(function(el){if(el.getBoundingClientRect().top>window.innerHeight){el.classList.add('reveal');io.observe(el);}});
   }
 })();
+
+/* v4: quote links scroll to hero form and focus first field */
+(function(){
+  var form=document.getElementById('quote');if(!form||form.tagName!=='FORM')return;
+  var first=form.querySelector('input:not([type=hidden]):not([name=_honey])');
+  document.querySelectorAll('a[href="#quote"]').forEach(function(a){a.addEventListener('click',function(e){
+    e.preventDefault();
+    form.scrollIntoView({behavior:'smooth',block:'center'});
+    if(history.replaceState)history.replaceState(null,'','#quote');
+    setTimeout(function(){if(first)first.focus({preventScroll:true});},500);
+  });});
+})();
