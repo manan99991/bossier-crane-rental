@@ -97,3 +97,48 @@
   var details=document.getElementById('details');
   if(details&&!details.value){try{var s=sessionStorage.getItem('bcr_estimate');if(s){details.value=s+'\n\n';sessionStorage.removeItem('bcr_estimate');}}catch(e){}}
 })();
+
+/* v2 interactions */
+(function(){
+  var header=document.querySelector('.site-header');
+  function onScroll(){if(header){header.classList.toggle('scrolled',window.scrollY>8);}}
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+
+  var mob=document.getElementById('nav-mobile'),btn=document.querySelector('.menu-btn');
+  if(mob&&btn){
+    mob.querySelectorAll('a').forEach(function(a){a.addEventListener('click',function(){mob.classList.remove('open');btn.setAttribute('aria-expanded','false');});});
+    document.addEventListener('keydown',function(e){if(e.key==='Escape'&&mob.classList.contains('open')){mob.classList.remove('open');btn.setAttribute('aria-expanded','false');btn.focus();}});
+  }
+
+  // Crane-class quick-select pills <-> select
+  document.querySelectorAll('.pills[data-target]').forEach(function(group){
+    var sel=document.getElementById(group.getAttribute('data-target'));
+    var pills=group.querySelectorAll('.pill');
+    function sync(v){pills.forEach(function(p){var on=p.getAttribute('data-value')===v;p.classList.toggle('is-selected',on);p.setAttribute('aria-pressed',on?'true':'false');});}
+    pills.forEach(function(p){p.addEventListener('click',function(){
+      var v=p.getAttribute('data-value');
+      if(sel){for(var i=0;i<sel.options.length;i++){if(sel.options[i].text===v||sel.options[i].value===v){sel.selectedIndex=i;break;}}sel.dispatchEvent(new Event('change',{bubbles:true}));}
+      sync(v);
+    });});
+    if(sel){sel.addEventListener('change',function(){sync(sel.options[sel.selectedIndex].text);});
+      if(sel.selectedIndex>0){sync(sel.options[sel.selectedIndex].text);}}
+  });
+
+  // Range fill
+  function fill(r){var min=+r.min||0,max=+r.max||100,pct=((+r.value-min)/(max-min))*100;r.style.setProperty('--pct',pct+'%');}
+  document.querySelectorAll('input[type=range]').forEach(function(r){fill(r);r.addEventListener('input',function(){fill(r);});});
+
+  // FAQ: one open at a time within a group
+  document.querySelectorAll('.faq, .content, .faq-wrap, section .wrap').forEach(function(scope){
+    var ds=scope.querySelectorAll(':scope > details');
+    if(ds.length<2)return;
+    ds.forEach(function(d){d.addEventListener('toggle',function(){if(d.open){ds.forEach(function(o){if(o!==d)o.open=false;});}});});
+  });
+
+  // Reveal on scroll
+  if('IntersectionObserver' in window){
+    var els=document.querySelectorAll('.fleet-card,.t-step,.ind-tile,.area-card,.estimator,.closing-band,.card');
+    var io=new IntersectionObserver(function(entries){entries.forEach(function(en){if(en.isIntersecting){en.target.classList.add('in');io.unobserve(en.target);}});},{rootMargin:'0px 0px -40px 0px',threshold:.08});
+    els.forEach(function(el){if(el.getBoundingClientRect().top>window.innerHeight){el.classList.add('reveal');io.observe(el);}});
+  }
+})();
