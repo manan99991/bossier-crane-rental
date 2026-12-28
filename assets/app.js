@@ -117,10 +117,10 @@
     function sync(v){pills.forEach(function(p){var on=p.getAttribute('data-value')===v;p.classList.toggle('is-selected',on);p.setAttribute('aria-pressed',on?'true':'false');});}
     pills.forEach(function(p){p.addEventListener('click',function(){
       var v=p.getAttribute('data-value');
-      if(sel){for(var i=0;i<sel.options.length;i++){if(sel.options[i].text===v||sel.options[i].value===v){sel.selectedIndex=i;break;}}sel.dispatchEvent(new Event('change',{bubbles:true}));}
+      if(sel&&sel.tagName==='INPUT'){sel.value=v;}else if(sel){for(var i=0;i<sel.options.length;i++){if(sel.options[i].text===v||sel.options[i].value===v){sel.selectedIndex=i;break;}}sel.dispatchEvent(new Event('change',{bubbles:true}));}
       sync(v);
     });});
-    if(sel){sel.addEventListener('change',function(){sync(sel.options[sel.selectedIndex].text);});
+    if(sel&&sel.tagName==='SELECT'){sel.addEventListener('change',function(){sync(sel.options[sel.selectedIndex].text);});
       if(sel.selectedIndex>0){sync(sel.options[sel.selectedIndex].text);}}
   });
 
