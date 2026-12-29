@@ -2,36 +2,110 @@
   var btn=document.querySelector('.menu-btn'),mob=document.getElementById('nav-mobile');
   if(btn&&mob){btn.addEventListener('click',function(){var o=mob.classList.toggle('open');btn.setAttribute('aria-expanded',o?'true':'false');});}
 
-  // Quote forms -> FormSubmit (AJAX), with normal form POST fallback
+  // Quote forms: Web3Forms first, then FormSubmit. Never leave the page for an error screen.
   var THANKS='https://bossiercranerental.com/thanks/';
+  function digits(s){return String(s||'').replace(/\D/g,'');}
+  function validEmail(s){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s||'').trim());}
+  function validPhone(s){var d=digits(s);return d.length===10||(d.length===11&&d.charAt(0)==='1');}
+  function formatPhone(raw){
+    var d=digits(raw);
+    if(d.length===11&&d.charAt(0)==='1') d=d.slice(1);
+    d=d.slice(0,10);
+    if(!d) return '';
+    if(d.length<4) return d;
+    if(d.length<7) return '('+d.slice(0,3)+') '+d.slice(3);
+    return '('+d.slice(0,3)+') '+d.slice(3,6)+'-'+d.slice(6);
+  }
+  function cfg(){
+    var c=window.BCR_FORMS||{};
+    return {
+      web3Endpoint:c.web3Endpoint||'https://api.web3forms.com/submit',
+      web3AccessKey:c.web3AccessKey||'',
+      formsubmit:c.formsubmit||'',
+      contactEmail:c.contactEmail||'quotes@bossiercranerental.com'
+    };
+  }
+  function postJson(url,data){
+    var ctrl=typeof AbortController!=='undefined'?new AbortController():null;
+    var timer=ctrl?setTimeout(function(){ctrl.abort();},15000):null;
+    return fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(data),signal:ctrl?ctrl.signal:undefined})
+      .then(function(r){return r.json().catch(function(){return {};}).then(function(j){
+        if(timer) clearTimeout(timer);
+        var s=j&&j.success;
+        return {ok:r.ok&&(s===true||s==='true'), message:(j&&j.message)||('HTTP '+r.status)};
+      });})
+      .catch(function(e){if(timer) clearTimeout(timer); return {ok:false, message:String(e&&e.message||e)};});
+  }
+  function mailtoFor(form, email){
+    var data={};
+    new FormData(form).forEach(function(v,k){ if(k.charAt(0)!=='_') data[k]=v; });
+    var lines=Object.keys(data).map(function(k){return k+': '+data[k];});
+    return 'mailto:'+email+'?subject='+encodeURIComponent('Bossier Crane Rental quote request')+'&body='+encodeURIComponent(lines.join(String.fromCharCode(10)));
+  }
+  function showFallback(form, status){
+    var email=cfg().contactEmail;
+    var href=mailtoFor(form, email);
+    if(!status){
+      status=document.createElement('p');
+      status.className='form-status';
+      status.setAttribute('role','status');
+      form.appendChild(status);
+    }
+    status.className='form-status error';
+    status.innerHTML='We could not send your request just now. Please email <a href="'+href+'">'+email+'</a> and we will follow up. Your details are included in the email.';
+  }
+  function validateForm(form, status){
+    var missing=[];
+    form.querySelectorAll('[required]').forEach(function(el){
+      if(!String(el.value||'').trim()) missing.push(el);
+    });
+    var email=form.querySelector('[name=email]');
+    var phone=form.querySelector('[name=phone]');
+    var msg='';
+    if(missing.length) msg='Please fill in the required fields.';
+    if(email && !validEmail(email.value)) msg='Enter a valid email address.';
+    if(phone && !validPhone(phone.value)) msg='Enter a 10-digit US phone number.';
+    if(msg){
+      if(status){status.className='form-status error'; status.textContent=msg;}
+      if(missing[0]) missing[0].focus();
+      else if(email && !validEmail(email.value)) email.focus();
+      else if(phone) phone.focus();
+      return false;
+    }
+    return true;
+  }
+  document.querySelectorAll('form.quote-form input[name=phone]').forEach(function(el){
+    el.addEventListener('input',function(){ el.value=formatPhone(el.value); });
+  });
   document.querySelectorAll('form.quote-form').forEach(function(form){
     form.addEventListener('submit',function(e){
-      if(!window.fetch||!window.FormData){return;} // native fallback
       e.preventDefault();
       var status=form.querySelector('.form-status');
       var submit=form.querySelector('[type=submit]');
       var honey=form.querySelector('[name=_honey]');
       if(honey&&honey.value){window.location.href=THANKS;return;}
+      if(!validateForm(form, status)) return;
       var data={};
       new FormData(form).forEach(function(v,k){data[k]=v;});
       data._next=THANKS;
-      if(submit){submit.disabled=true;submit.dataset.label=submit.textContent;submit.textContent='Sending\u2026';}
+      if(submit){submit.disabled=true;submit.dataset.label=submit.textContent;submit.textContent='Sending…';}
       if(status){status.className='form-status';status.textContent='';}
-      fetch(form.dataset.ajax,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(data)})
-        .then(function(r){return r.json().catch(function(){return {};}).then(function(j){return {ok:r.ok,j:j};});})
-        .then(function(res){
-          var s=res.j&&res.j.success;
-          if(res.ok&&(s===true||s==='true')){window.location.href=THANKS;return;}
-          var msg=(res.j&&res.j.message)||'';
-          if(/activat/i.test(msg)){
-            if(status){status.textContent='Thanks \u2014 your request was received and is pending a one-time form confirmation. You can also email quotes@bossiercranerental.com directly.';}
-            if(submit){submit.disabled=false;submit.textContent=submit.dataset.label||'Request Quote';}
-          } else { throw new Error(msg||'submit failed'); }
-        })
-        .catch(function(){
-          // Fall back to a standard POST so the request still reaches the inbox
-          form.submit();
-        });
+      var c=cfg();
+      var chain=Promise.resolve({ok:false});
+      if(c.web3AccessKey){
+        var primary={access_key:c.web3AccessKey, subject:data._subject||'New Bossier Crane Rental Quote Request', from_name:'Bossier Crane Rental'};
+        Object.keys(data).forEach(function(k){ if(k.charAt(0)!=='_' || k==='_subject') primary[k]=data[k]; });
+        if(data.email) primary.email=data.email;
+        chain=postJson(c.web3Endpoint, primary);
+      }
+      chain.then(function(res){
+        if(res.ok) return res;
+        return postJson(c.formsubmit || form.dataset.ajax, data);
+      }).then(function(res){
+        if(res.ok){window.location.href=THANKS;return;}
+        showFallback(form, status);
+        if(submit){submit.disabled=false;submit.textContent=submit.dataset.label||'Request Quote';}
+      });
     });
   });
 
